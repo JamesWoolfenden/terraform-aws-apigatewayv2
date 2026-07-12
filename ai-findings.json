@@ -1,0 +1,41 @@
+{
+  "findings": [
+    {
+      "confidence": "high",
+      "explanation": "variables.tf validates authorization_type against [\"AWS_IAM\",\"NONE\",\"CUSTOM\",\"JWT\"] and aws_apigatewayv2_route.tf wires that value straight onto the module's only route ($default) with no authorizer_id ever set, no WAF, and no throttling defaults on the stage (aws_apigatewayv2_stage.pike.tf has no default_route_settings block). A consumer that sets authorization_type=\"NONE\" (a value the module explicitly permits) gets a fully public, unthrottled WebSocket endpoint. holden has no rule for aws_apigatewayv2_route at all (confirmed absent from coverage_by_type), so this is invisible to the deterministic engine even though the equivalent REST API check (HLD_AWS_193) exists for aws_api_gateway_method. As a secondary effect, choosing CUSTOM or JWT \u2014 also permitted by the same validation \u2014 will fail at apply time because no authorizer_id is ever wired to the route, leaving AWS_IAM and NONE as the only two options that actually work.",
+      "file": "aws_apigatewayv2_route.tf",
+      "id": "HOLDEN_AI_001",
+      "line": 4,
+      "principle": "identity-and-access",
+      "related_resources": [
+        "variables.tf#authorization_type",
+        "aws_apigatewayv2_stage.pike"
+      ],
+      "remediation": "Drop \"NONE\" from the authorization_type validation in variables.tf (or require an explicit second opt-in variable such as allow_unauthenticated before permitting it), and add a default_route_settings { throttling_burst_limit = ..., throttling_rate_limit = ... } block to aws_apigatewayv2_stage.pike.tf so the route is rate-limited regardless of the chosen auth mode. If CUSTOM/JWT are meant to be supported, add an authorizer_id variable and wire it into aws_apigatewayv2_route.pike; otherwise remove those values from the validation.",
+      "resource": "aws_apigatewayv2_route.pike",
+      "severity": "HIGH",
+      "title": "WebSocket $default route can be deployed fully unauthenticated with no compensating controls"
+    },
+    {
+      "confidence": "medium",
+      "explanation": "The kms_key_id variable's description says \"Leave empty to use default account key,\" but the variable has no default (making it required) and its validation regex ^arn:aws:kms:...$ rejects an empty string \u2014 so it can never actually be left empty, and every consumer is silently forced to supply a customer-managed key. That is currently the safer outcome, but the mismatch between documented and enforced behavior is exactly the kind of inconsistency a future maintainer resolves by loosening the regex or defaulting kms_key_id to null to match the docs, which would downgrade aws_cloudwatch_log_group.pike (aws_cloudwatch_log_group.tf:5) to default AWS-managed encryption without the change being treated as a security decision.",
+      "file": "variables.tf",
+      "id": "HOLDEN_AI_002",
+      "line": 34,
+      "principle": "key-management",
+      "related_resources": [
+        "aws_cloudwatch_log_group.tf"
+      ],
+      "remediation": "Either give kms_key_id a genuine optional path (default = null, drop the ARN-only regex, and only set kms_key_id on the log group resource when the variable is non-null) or fix the description to state plainly that a customer-managed key is mandatory \u2014 make the documented and enforced behavior agree.",
+      "resource": "aws_cloudwatch_log_group.pike",
+      "severity": "LOW",
+      "title": "kms_key_id variable's documented behavior contradicts its own validation, risking a future silent encryption downgrade"
+    }
+  ],
+  "suggested_policies": [
+    {
+      "rationale": "aws_apigatewayv2_route (used by both WebSocket and HTTP APIs) has zero deterministic coverage in holden today \u2014 coverage_by_type has no entry for it at all. The equivalent check already exists for REST API methods (HLD_AWS_193, aws_api_gateway_method.authorization != NONE) but nothing mirrors it for API Gateway v2 routes, even though authorization_type = \"NONE\" on a v2 route has the identical unauthenticated-invocation risk. This is a concrete, unambiguous, broadly-applicable attribute check with no existing coverage.",
+      "yaml": "id: HLD_PROPOSED_001\nname: API Gateway v2 routes must require authorization\nprinciple: identity-and-access\nseverity: HIGH\nrationale: |\n  An aws_apigatewayv2_route with authorization_type set to \"NONE\" accepts\n  requests from any unauthenticated caller on the internet without any\n  credential check. This applies to both HTTP APIs and WebSocket APIs built\n  on API Gateway v2. Routes that access internal data, trigger side effects,\n  or expose business logic should require AWS_IAM, a JWT authorizer, or a\n  Lambda (CUSTOM) authorizer so that only authenticated and authorised\n  callers can invoke them. Unauthenticated v2 routes are a common finding in\n  penetration tests and are easily exploited by scrapers, bots, and\n  attackers enumerating endpoints or WebSocket connections.\nremediation: |\n  Set authorization_type to one of: AWS_IAM (IAM signature required), JWT\n  (Cognito or OIDC JWT authorizer), or CUSTOM (Lambda authorizer), and wire\n  the corresponding authorizer_id. Reserve NONE only for endpoints that are\n  intentionally public and do not expose sensitive data or trigger state\n  changes:\n\n    resource \"aws_apigatewayv2_route\" \"example\" {\n      api_id             = aws_apigatewayv2_api.example.id\n      route_key          = \"$default\"\n      authorization_type = \"AWS_IAM\"\n    }\nresources:\n  aws_apigatewayv2_route:\n    path: authorization_type\n    not_equals: \"NONE\"\n"
+    }
+  ]
+}

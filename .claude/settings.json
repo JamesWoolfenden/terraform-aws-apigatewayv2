@@ -1,0 +1,13 @@
+{
+  "permissions": {
+    "allow": [
+      "Bash(checkov --version)",
+      "Bash(python -m checkov --version)",
+      "Bash(python3 -m checkov --version)",
+      "Bash(python -c \"import checkov; print\\(checkov.__file__\\)\" 2>&1 *)",
+      "Read(//c/Program Files/Python311/Lib/site-packages/checkov/**)",
+      "Bash(python -m checkov.main --version)",
+      "Bash(python -m checkov.main -d . --compact --quiet)"
+    ]
+  }
+}

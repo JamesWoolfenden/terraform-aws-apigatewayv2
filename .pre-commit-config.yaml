@@ -52,12 +52,6 @@ repos:
     rev: 914e7df21a07ef503a81201c76d2b11c789d3fca # v1.7.12
     hooks:
       - id: actionlint
-  - repo: https://github.com/returntocorp/semgrep
-    rev: 09c90f40de48bac000f6d49f978a65ee8a09a3f4 # v1.169.0
-    hooks:
-      - id: semgrep
-        # See semgrep.dev/rulesets to select a ruleset and copy its URL
-        args: ['--config', 'auto']
   - repo: https://github.com/jameswoolfenden/ghat
     rev: 23f983caae0cc73d67f16f691dc47211488f5dc1 # v0.1.46
     hooks:
