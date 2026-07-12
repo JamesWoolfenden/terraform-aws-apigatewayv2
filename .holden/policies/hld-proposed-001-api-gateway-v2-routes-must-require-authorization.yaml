@@ -1,0 +1,30 @@
+id: HLD_PROPOSED_001
+name: API Gateway v2 routes must require authorization
+principle: identity-and-access
+severity: HIGH
+rationale: |
+  An aws_apigatewayv2_route with authorization_type set to "NONE" accepts
+  requests from any unauthenticated caller on the internet without any
+  credential check. This applies to both HTTP APIs and WebSocket APIs built
+  on API Gateway v2. Routes that access internal data, trigger side effects,
+  or expose business logic should require AWS_IAM, a JWT authorizer, or a
+  Lambda (CUSTOM) authorizer so that only authenticated and authorised
+  callers can invoke them. Unauthenticated v2 routes are a common finding in
+  penetration tests and are easily exploited by scrapers, bots, and
+  attackers enumerating endpoints or WebSocket connections.
+remediation: |
+  Set authorization_type to one of: AWS_IAM (IAM signature required), JWT
+  (Cognito or OIDC JWT authorizer), or CUSTOM (Lambda authorizer), and wire
+  the corresponding authorizer_id. Reserve NONE only for endpoints that are
+  intentionally public and do not expose sensitive data or trigger state
+  changes:
+
+    resource "aws_apigatewayv2_route" "example" {
+      api_id             = aws_apigatewayv2_api.example.id
+      route_key          = "$default"
+      authorization_type = "AWS_IAM"
+    }
+resources:
+  aws_apigatewayv2_route:
+    path: authorization_type
+    not_equals: "NONE"

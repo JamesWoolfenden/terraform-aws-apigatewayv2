@@ -6,4 +6,9 @@ resource "aws_apigatewayv2_stage" "pike" {
     format          = "JSON"
   }
   client_certificate_id = aws_api_gateway_client_certificate.pike.id
+
+  default_route_settings {
+    throttling_burst_limit = var.throttling_burst_limit
+    throttling_rate_limit  = var.throttling_rate_limit
+  }
 }
