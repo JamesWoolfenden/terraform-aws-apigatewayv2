@@ -77,7 +77,10 @@ resource "aws_iam_role_policy" "lambda_dlq_and_kms" {
 
 # holden:ignore:HLD_AWS_192 -- code signing needs an AWS Signer pipeline; out of scope for this example's local zip
 # holden:ignore:HLD_AWS_022 -- running in a VPC needs subnets/NAT wiring; out of scope for this example
+# holden:ignore:HLD_AWS_042 -- no environment variables are set, so there is nothing for a KMS key to encrypt
 resource "aws_lambda_function" "echo" {
+  # checkov:skip=CKV_AWS_272: code signing needs an AWS Signer pipeline; out of scope for this example's local zip
+  # checkov:skip=CKV_AWS_117: running in a VPC needs subnets/NAT wiring; out of scope for this example
   function_name                  = "pike-example-echo"
   role                           = aws_iam_role.lambda.arn
   handler                        = "index.handler"
@@ -86,7 +89,6 @@ resource "aws_lambda_function" "echo" {
   source_code_hash               = data.archive_file.echo.output_base64sha256
   memory_size                    = 128
   reserved_concurrent_executions = 5
-  kms_key_arn                    = aws_kms_key.pike.arn
 
   dead_letter_config {
     target_arn = aws_sqs_queue.dlq.arn
